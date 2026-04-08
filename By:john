@@ -1,0 +1,170 @@
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+-- [[ สร้างหน้าต่างเมนู ]] --
+local Window = Rayfield:CreateWindow({
+   Name = "JOHN UMP45 SPECIAL | ภาษาไทย🇹🇭",
+   LoadingTitle = "UMP45 Kill Aura",
+   LoadingSubtitle = "คนเขียนสคริปต์ @John",
+   ConfigurationSaving = { Enabled = false },
+   KeySystem = false
+})
+
+-- [[ ตัวแปรระบบ ]] --
+local Players = game:GetService("Players")
+local LP = Players.LocalPlayer
+local RS = game:GetService("RunService")
+local Net = game:GetService("ReplicatedStorage"):WaitForChild("WeaponsSystem"):WaitForChild("Network")
+local SpawnNet = game:GetService("ReplicatedStorage"):WaitForChild("Network"):WaitForChild("Spawn")
+
+local Toggles = {
+    Aimbot = false,
+    FriendSafe = true,
+    TargetMethod = "ใกล้ที่สุด"
+}
+local CurrentLoopTarget = nil
+
+-- [[ ฟังก์ชันระบบ ]] --
+
+-- ระบบเสกปืน UMP45
+local function SpawnUMP()
+    pcall(function()
+        local UMPPath = game:GetService("ReplicatedStorage"):WaitForChild("Spawnable"):WaitForChild("Spawnable"):WaitForChild("Weapons"):WaitForChild("UMP45")
+        SpawnNet:FireServer(UMPPath)
+    end)
+end
+
+-- ระบบคัดกรองเป้าหมาย
+local function isValid(char, plyr)
+    if not char or not char:FindFirstChild("HumanoidRootPart") or not char:FindFirstChild("Humanoid") or char.Humanoid.Health <= 0 then
+        return false
+    end
+    if Toggles.FriendSafe and plyr and LP:IsFriendsWith(plyr.UserId) then
+        return false
+    end
+    return true
+end
+
+-- ฟังก์ชันยิง UMP45 (ถือปืนให้อัตโนมัติถ้าเรียกใช้)
+local function fireUMP(targetChar, forceEquip)
+    local char = LP.Character
+    if not char then return end
+    
+    local gun = char:FindFirstChild("UMP45") or LP.Backpack:FindFirstChild("UMP45")
+    if gun then
+        -- ถ้าสั่งให้ถือ (ใช้ตอนพิมพ์คำสั่ง)
+        if forceEquip and gun.Parent ~= char then
+            char.Humanoid:EquipTool(gun)
+        end
+        
+        -- ตรวจสอบว่าปืนอยู่ในมือหรือยัง (หรือถ้าเป็น Kill Aura ปกติจะยิงได้ถ้าถืออยู่)
+        if gun.Parent == char then
+            local tRP = targetChar.HumanoidRootPart
+            local tPos = tRP.Position
+            local myPos = char.HumanoidRootPart.Position
+            
+            local fireArgs = {id = 5, charge = 0, origin = myPos, dir = (tPos - myPos).Unit}
+            local hitArgs = {p = tPos, pid = 1, part = tRP, d = 509.16, maxDist = 502.32, h = tRP, m = Enum.Material.Concrete, n = Vector3.new(0, 1, 0), t = 0.68, sid = 1}
+            
+            Net.WeaponFired:FireServer(gun, fireArgs)
+            Net.WeaponHit:FireServer(gun, hitArgs)
+            Net.WeaponReloadRequest:FireServer(gun)
+        end
+    end
+end
+
+-- [[ ระบบคำสั่งแชท -KILLALL ]] --
+LP.Chatted:Connect(function(msg)
+    if msg:lower() == "-killall" then
+        Rayfield:Notify({Title = "ระบบ", Content = "UMP45 กำลังสแกนกวาดล้าง...", Duration = 2})
+        
+        for _, p in pairs(Players:GetPlayers()) do
+            if p ~= LP and isValid(p.Character, p) then
+                -- ใส่ true เพื่อให้บังคับถือปืนตอนพิมพ์คำสั่ง
+                fireUMP(p.Character, true)
+                task.wait(0.02)
+            end
+        end
+    end
+end)
+
+-- ระบบหาเป้าหมาย
+local function getTarget()
+    local myPos = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart") and LP.Character.HumanoidRootPart.Position
+    if not myPos then return nil end
+
+    if Toggles.TargetMethod == "วนยิงทั้งแมพ" then
+        if CurrentLoopTarget and isValid(CurrentLoopTarget.Character, CurrentLoopTarget) then
+            return CurrentLoopTarget.Character
+        else
+            for _, p in pairs(Players:GetPlayers()) do
+                if p ~= LP and isValid(p.Character, p) then
+                    CurrentLoopTarget = p
+                    return p.Character
+                end
+            end
+        end
+    end
+
+    local closest = nil
+    local shortestDist = math.huge
+    for _, p in pairs(Players:GetPlayers()) do
+        if p ~= LP and isValid(p.Character, p) then
+            local dist = (myPos - p.Character.HumanoidRootPart.Position).Magnitude
+            if dist < shortestDist then
+                shortestDist = dist
+                closest = p.Character
+            end
+        end
+    end
+    return closest
+end
+
+-- เสกปืนตอนเกิด
+LP.CharacterAdded:Connect(function() task.wait(0.5) SpawnUMP() end)
+SpawnUMP()
+
+-- [[ สร้างเมนูภาษาไทย ]] --
+local MainTab = Window:CreateTab("ควบคุม UMP45", 4483362458)
+
+MainTab:CreateSection("🛡️ ระบบความปลอดภัย")
+MainTab:CreateToggle({
+   Name = "ไม่ยิงเพื่อน (Friend-Safe)",
+   CurrentValue = true,
+   Callback = function(V) Toggles.FriendSafe = V end,
+})
+
+MainTab:CreateSection("🎯 Kill Aura (ต้องถือปืนเอง)")
+MainTab:CreateToggle({
+   Name = "เปิดใช้งานการยิงอัตโนมัติ",
+   CurrentValue = false,
+   Callback = function(V) Toggles.Aimbot = V end,
+})
+
+MainTab:CreateDropdown({
+   Name = "รูปแบบเป้าหมาย",
+   Options = {"ใกล้ที่สุด", "วนยิงทั้งแมพ"},
+   CurrentOption = {"ใกล้ที่สุด"},
+   Callback = function(Option) Toggles.TargetMethod = Option[1] end,
+})
+
+MainTab:CreateSection("⌨️ คำสั่งแชท")
+MainTab:CreateLabel("-killall : ถือปืนให้อัตโนมัติแล้วยิงทุกคน")
+
+-- [[ ลูปการทำงานหลัก ]] --
+RS.Heartbeat:Connect(function()
+    if Toggles.Aimbot then
+        local target = getTarget()
+        if target then
+            -- Kill Aura ปกติจะไม่บังคับถือ (false) เพื่อให้คุณควบคุมการถือปืนเอง
+            fireUMP(target, false)
+        end
+    end
+end)
+
+Rayfield:Notify({
+   Title = "by:John",
+   Content = "UMP45 Edition พร้อมลุย! พิมพ์ -killall เพื่อถือปืนสังหารหมู่🤤",
+   Duration = 5,
+   Image = 4483362458,
+})
+
